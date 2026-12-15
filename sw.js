@@ -1,0 +1,29 @@
+/* Lâmpada — service worker: guarda o app no aparelho para funcionar sem internet.
+   O texto bíblico não passa por aqui: depois de liberado, fica no IndexedDB. */
+const VERSION = '2.0.0+9a2776f1e3';
+const ASSETS = ["./","index.html","app.css","app.js","manifest.webmanifest","fonts/inter-latin.woff2","fonts/literata-latin-italic.woff2","fonts/literata-latin.woff2","icons/icon-180.png","icons/icon-192.png","icons/icon-512.png","icons/icon-maskable-512.png","icons/icon.svg"];
+const CACHE = 'lampada-' + VERSION;
+
+self.addEventListener('install', (e) => {
+  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(ASSETS.map((u) => new Request(u, { cache: 'reload' })))));
+});
+self.addEventListener('activate', (e) => {
+  e.waitUntil(
+    caches.keys()
+      .then((keys) => Promise.all(keys.filter((k) => k.startsWith('lampada-') && k !== CACHE).map((k) => caches.delete(k))))
+      .then(() => self.clients.claim()),
+  );
+});
+self.addEventListener('message', (e) => { if (e.data === 'skip') self.skipWaiting(); });
+self.addEventListener('fetch', (e) => {
+  const req = e.request;
+  if (req.method !== 'GET') return;
+  const url = new URL(req.url);
+  if (url.origin !== self.location.origin) return;
+  if (url.pathname.endsWith('/data/ara.enc')) return; /* sempre pela rede, só na liberação */
+  if (req.mode === 'navigate') {
+    e.respondWith(caches.match('index.html', { cacheName: CACHE }).then((r) => r || fetch(req)));
+    return;
+  }
+  e.respondWith(caches.match(req, { ignoreSearch: true }).then((r) => r || fetch(req)));
+});
